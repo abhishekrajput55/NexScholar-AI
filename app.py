@@ -2,6 +2,7 @@
 import streamlit as st
 # cd "C:\Users\ABHISHEK SINGH\Downloads\NexScholar-AI\NexScholar-AI"
 # .\.venv\Scripts\python.exe -m streamlit run app.py
+from modules.literature_review import write_review
 from modules.research_gaps import find_gaps
 import config
 import config
@@ -336,6 +337,48 @@ def show_gap_analysis(project_id: int) -> None:
         st.warning("The gaps are the AI's interpretation of the summaries, not facts "
                    "from the papers. Check them against the PDFs and the wider literature "
                    "before using them.")
+def show_literature_review(project_id: int) -> None:
+    st.subheader("Literature Review")
+    project = get_db().get_project(project_id)
+    prefix = f"{project_id}-"
+    papers = {pid: name for pid, name in get_store().list_papers().items()
+              if pid.startswith(prefix)}
+    if len(papers) < 2:
+        st.info("Save at least 2 papers in this project to write a review.")
+    else:
+        chosen = st.multiselect("Choose 2 to 5 papers", list(papers),
+                                format_func=lambda pid: papers[pid], key="review_papers")
+        title = st.text_input("Review title",
+                              value=f"Literature review: {project['project_title']}",
+                              key=f"review_title_{project_id}")
+        if st.button("Write literature review"):
+            if not 2 <= len(chosen) <= 5:
+                st.warning("Please choose between 2 and 5 papers.")
+            else:
+                try:
+                    with st.spinner("Preparing summaries and writing the review..."):
+                        llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
+                        text = write_review(llm, get_store(), get_db(),
+                                            {pid: papers[pid] for pid in chosen},
+                                            config.GEMINI_MODEL)
+                    get_db().save_review(project_id, title, text)
+                    st.toast("Review saved.")
+                    st.rerun()
+                except (LLMError, DatabaseError) as error:
+                    st.error(str(error))
+
+    reviews = get_db().list_reviews(project_id)
+    st.markdown("### Saved reviews in this project")
+    if not reviews:
+        st.caption("No reviews yet.")
+    for review in reviews:
+        with st.expander(f"{review['review_title']}  |  {review['created_at']} UTC"):
+            st.markdown(review["review_content"])
+            st.caption("AI-written draft based on saved summaries. Check every claim "
+                       "and citation against the PDFs before submitting it.")
+            if st.button("Delete this review", key=f"del_review_{review['review_id']}"):
+                get_db().delete_review(review["review_id"], project_id)
+                st.rerun()
 def main() -> None:
     st.set_page_config(page_title=config.APP_NAME, page_icon="📚", layout="wide")
     st.sidebar.title(f"📚 {config.APP_NAME}")
@@ -362,6 +405,8 @@ def main() -> None:
         show_comparison(project_id)
     elif page == "Research Gap Analysis":
         show_gap_analysis(project_id)
+    elif page == "Literature Review":
+        show_literature_review(project_id)
     else:
         st.subheader(page)
         st.warning("Planned. Not built yet.")

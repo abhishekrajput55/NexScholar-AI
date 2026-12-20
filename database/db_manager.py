@@ -131,3 +131,25 @@ class Database:
             "WHERE s.paper_id = ? AND r.user_id = ?",
             (paper_id, LOCAL_USER_ID), fetch=True)
         return rows[0] if rows else None
+    def save_review(self, project_id: int, title: str, content: str) -> int:
+        if self.get_project(project_id) is None:
+            raise DatabaseError("That project does not exist.")
+        if not title.strip() or not content.strip():
+            raise DatabaseError("A review needs a title and some text.")
+        cursor = self._run(
+            "INSERT INTO literature_reviews (project_id, review_title, review_content) "
+            "VALUES (?, ?, ?)", (project_id, title.strip(), content))
+        return cursor.lastrowid
+
+    def list_reviews(self, project_id: int) -> list[dict]:
+        return self._run(
+            "SELECT l.review_id, l.review_title, l.review_content, l.created_at "
+            "FROM literature_reviews l JOIN research_projects r ON r.project_id = l.project_id "
+            "WHERE l.project_id = ? AND r.user_id = ? ORDER BY l.review_id DESC",
+            (project_id, LOCAL_USER_ID), fetch=True)
+
+    def delete_review(self, review_id: int, project_id: int) -> bool:
+        cursor = self._run(
+            "DELETE FROM literature_reviews WHERE review_id = ? AND project_id = ?",
+            (review_id, project_id))
+        return cursor.rowcount > 0
