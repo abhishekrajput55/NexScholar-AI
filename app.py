@@ -2,7 +2,7 @@
 import streamlit as st
 # cd "C:\Users\ABHISHEK SINGH\Downloads\NexScholar-AI\NexScholar-AI"
 # .\.venv\Scripts\python.exe -m streamlit run app.py
-
+from modules.research_gaps import find_gaps
 import config
 import config
 from modules.llm_client import LLMError
@@ -305,7 +305,37 @@ def show_comparison(project_id: int) -> None:
         st.markdown(result)
         st.caption("AI-written comparison based on saved summaries. "
                    "Check important facts against the PDFs.")
-
+def show_gap_analysis(project_id: int) -> None:
+    st.subheader("Research Gap Analysis")
+    prefix = f"{project_id}-"
+    papers = {pid: name for pid, name in get_store().list_papers().items()
+              if pid.startswith(prefix)}
+    if not papers:
+        st.info("Save at least 1 paper in this project first.")
+        return
+    chosen = st.multiselect("Choose 1 to 5 papers", list(papers),
+                            format_func=lambda pid: papers[pid], key="gap_papers")
+    cache_key = f"gaps_{project_id}"
+    if st.button("Find research gaps"):
+        if not 1 <= len(chosen) <= 5:
+            st.warning("Please choose between 1 and 5 papers.")
+        else:
+            try:
+                with st.spinner("Preparing summaries and looking for gaps..."):
+                    llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
+                    result = find_gaps(llm, get_store(), get_db(),
+                                       {pid: papers[pid] for pid in chosen},
+                                       config.GEMINI_MODEL)
+                st.session_state[cache_key] = (result, [papers[pid] for pid in chosen])
+            except (LLMError, DatabaseError) as error:
+                st.error(str(error))
+    if cache_key in st.session_state:
+        result, names = st.session_state[cache_key]
+        st.caption("Analysed: " + ", ".join(names))
+        st.markdown(result)
+        st.warning("The gaps are the AI's interpretation of the summaries, not facts "
+                   "from the papers. Check them against the PDFs and the wider literature "
+                   "before using them.")
 def main() -> None:
     st.set_page_config(page_title=config.APP_NAME, page_icon="📚", layout="wide")
     st.sidebar.title(f"📚 {config.APP_NAME}")
@@ -330,6 +360,8 @@ def main() -> None:
         show_settings()
     elif page == "Paper Comparison":
         show_comparison(project_id)
+    elif page == "Research Gap Analysis":
+        show_gap_analysis(project_id)
     else:
         st.subheader(page)
         st.warning("Planned. Not built yet.")
