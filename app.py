@@ -16,6 +16,7 @@ from modules.rag_pipeline import ask
 from modules.text_chunker import chunk_paper
 from modules.vector_store import VectorStore
 from database.db_manager import Database, DatabaseError
+from modules.paper_compare import compare_papers
 
 PAGES = [
     "Dashboard", "My Research Projects", "Upload Papers", "Paper Summarizer",
@@ -273,7 +274,37 @@ def show_paper_summary(project_id: int) -> None:
         st.markdown(saved["summary_text"])
         st.caption(f"Saved {saved['created_at']} UTC | model: {saved['model_name']} | "
                    "AI-written summary. Check important facts against the PDF.")
-
+def show_comparison(project_id: int) -> None:
+    st.subheader("Paper Comparison")
+    prefix = f"{project_id}-"
+    papers = {pid: name for pid, name in get_store().list_papers().items()
+              if pid.startswith(prefix)}
+    if len(papers) < 2:
+        st.info("Save at least 2 papers in this project to compare them.")
+        return
+    chosen = st.multiselect("Choose 2 to 4 papers", list(papers),
+                            format_func=lambda pid: papers[pid], key="compare_papers")
+    cache_key = f"comparison_{project_id}"
+    if st.button("Compare these papers"):
+        if not 2 <= len(chosen) <= 4:
+            st.warning("Please choose between 2 and 4 papers.")
+        else:
+            try:
+                with st.spinner("Preparing summaries and comparing..."):
+                    llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
+                    result = compare_papers(llm, get_store(), get_db(),
+                                            {pid: papers[pid] for pid in chosen},
+                                            config.GEMINI_MODEL)
+                st.session_state[cache_key] = (
+                    result, [papers[pid] for pid in chosen])
+            except (LLMError, DatabaseError) as error:
+                st.error(str(error))
+    if cache_key in st.session_state:
+        result, names = st.session_state[cache_key]
+        st.caption("Compared: " + ", ".join(names))
+        st.markdown(result)
+        st.caption("AI-written comparison based on saved summaries. "
+                   "Check important facts against the PDFs.")
 
 def main() -> None:
     st.set_page_config(page_title=config.APP_NAME, page_icon="📚", layout="wide")
@@ -297,6 +328,8 @@ def main() -> None:
         show_summarizer()
     elif page == "Settings":
         show_settings()
+    elif page == "Paper Comparison":
+        show_comparison(project_id)
     else:
         st.subheader(page)
         st.warning("Planned. Not built yet.")
