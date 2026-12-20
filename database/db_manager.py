@@ -114,3 +114,20 @@ class Database:
             "WHERE c.project_id = ? AND r.user_id = ? "
             "ORDER BY c.chat_id DESC LIMIT ?",
             (project_id, LOCAL_USER_ID, limit), fetch=True)
+    def save_summary(self, paper_id: str, text: str, was_shortened: bool,
+                     model_name: str) -> None:
+        self._run(
+            "INSERT INTO paper_summaries (paper_id, summary_text, was_shortened, model_name) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT(paper_id) DO UPDATE SET "
+            "summary_text = excluded.summary_text, was_shortened = excluded.was_shortened, "
+            "model_name = excluded.model_name, created_at = CURRENT_TIMESTAMP",
+            (paper_id, text, int(was_shortened), model_name))
+
+    def get_summary(self, paper_id: str) -> dict | None:
+        rows = self._run(
+            "SELECT s.summary_text, s.was_shortened, s.model_name, s.created_at "
+            "FROM paper_summaries s JOIN research_papers p ON p.paper_id = s.paper_id "
+            "JOIN research_projects r ON r.project_id = p.project_id "
+            "WHERE s.paper_id = ? AND r.user_id = ?",
+            (paper_id, LOCAL_USER_ID), fetch=True)
+        return rows[0] if rows else None

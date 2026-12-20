@@ -15,6 +15,7 @@ from modules.pdf_processor import PDFError, extract_pdf
 from modules.rag_pipeline import ask
 from modules.text_chunker import chunk_paper
 from modules.vector_store import VectorStore
+from database.db_manager import Database, DatabaseError
 
 PAGES = [
     "Dashboard", "My Research Projects", "Upload Papers", "Paper Summarizer",
@@ -253,21 +254,25 @@ def show_paper_summary(project_id: int) -> None:
         return
     chosen = st.selectbox("Paper", list(papers), format_func=lambda pid: papers[pid],
                           key="summary_paper")
-    cache_key = f"summary_{chosen}"
-    if st.button("Summarize this paper"):
+    saved = get_db().get_summary(chosen)
+
+    label = "Summarize again" if saved else "Summarize this paper"
+    if st.button(label):
         try:
             with st.spinner("Reading the paper and writing the summary..."):
                 llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
                 summary, shortened = summarize_paper(llm, get_store(), chosen)
-            st.session_state[cache_key] = (summary, shortened)
-        except LLMError as error:
+            get_db().save_summary(chosen, summary, shortened, config.GEMINI_MODEL)
+            saved = get_db().get_summary(chosen)
+        except (LLMError, DatabaseError) as error:
             st.error(str(error))
-    if cache_key in st.session_state:
-        summary, shortened = st.session_state[cache_key]
-        if shortened:
+
+    if saved:
+        if saved["was_shortened"]:
             st.warning("This paper is long, so only its first part was summarized.")
-        st.markdown(summary)
-        st.caption("AI-written summary. Check important facts against the PDF.")
+        st.markdown(saved["summary_text"])
+        st.caption(f"Saved {saved['created_at']} UTC | model: {saved['model_name']} | "
+                   "AI-written summary. Check important facts against the PDF.")
 
 
 def main() -> None:

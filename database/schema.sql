@@ -59,7 +59,14 @@ CREATE TABLE IF NOT EXISTS literature_reviews (
     review_content TEXT NOT NULL,
     created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
+CREATE TABLE IF NOT EXISTS paper_summaries (
+    summary_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    paper_id       TEXT NOT NULL UNIQUE REFERENCES research_papers(paper_id) ON DELETE CASCADE,
+    summary_text   TEXT NOT NULL,
+    was_shortened  INTEGER NOT NULL DEFAULT 0,
+    model_name     TEXT,
+    created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE INDEX IF NOT EXISTS idx_projects_user ON research_projects(user_id);
 CREATE INDEX IF NOT EXISTS idx_papers_project ON research_papers(project_id);
 CREATE INDEX IF NOT EXISTS idx_chat_project ON chat_history(project_id);
