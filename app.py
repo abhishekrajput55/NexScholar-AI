@@ -4,6 +4,9 @@ import streamlit as st
 # .\.venv\Scripts\python.exe -m streamlit run app.py
 
 import config
+import config
+from modules.llm_client import LLMError
+from modules.paper_summary import summarize_paper
 from database.db_manager import Database, DatabaseError
 from modules.ai_summarizer import summarize
 from modules.embedding_manager import load_model
@@ -240,6 +243,32 @@ def show_search(project_id: int | None) -> None:
                 st.markdown(f"**Q: {row['question']}**  \n{row['answer']}")
                 st.divider()
 
+def show_paper_summary(project_id: int) -> None:
+    st.subheader("Summarize a saved paper")
+    prefix = f"{project_id}-"
+    papers = {pid: name for pid, name in get_store().list_papers().items()
+              if pid.startswith(prefix)}
+    if not papers:
+        st.info("Save a paper to this project first.")
+        return
+    chosen = st.selectbox("Paper", list(papers), format_func=lambda pid: papers[pid],
+                          key="summary_paper")
+    cache_key = f"summary_{chosen}"
+    if st.button("Summarize this paper"):
+        try:
+            with st.spinner("Reading the paper and writing the summary..."):
+                llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
+                summary, shortened = summarize_paper(llm, get_store(), chosen)
+            st.session_state[cache_key] = (summary, shortened)
+        except LLMError as error:
+            st.error(str(error))
+    if cache_key in st.session_state:
+        summary, shortened = st.session_state[cache_key]
+        if shortened:
+            st.warning("This paper is long, so only its first part was summarized.")
+        st.markdown(summary)
+        st.caption("AI-written summary. Check important facts against the PDF.")
+
 
 def main() -> None:
     st.set_page_config(page_title=config.APP_NAME, page_icon="📚", layout="wide")
@@ -256,6 +285,7 @@ def main() -> None:
         show_projects()
     elif page == "Upload Papers":
         show_upload(project_id)
+        show_paper_summary(project_id)
     elif page == "AI Research Chat":
         show_search(project_id)
     elif page == "Paper Summarizer":
