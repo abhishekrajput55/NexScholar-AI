@@ -153,3 +153,28 @@ class Database:
             "DELETE FROM literature_reviews WHERE review_id = ? AND project_id = ?",
             (review_id, project_id))
         return cursor.rowcount > 0
+    def project_stats(self) -> list[dict]:
+        """One row per project with simple counts, for the analytics pages."""
+        return self._run(
+            "SELECT r.project_id, r.project_title, "
+            "(SELECT COUNT(*) FROM research_papers p WHERE p.project_id = r.project_id) AS papers, "
+            "(SELECT COALESCE(SUM(p.page_count), 0) FROM research_papers p "
+            " WHERE p.project_id = r.project_id) AS pages, "
+            "(SELECT COUNT(*) FROM paper_summaries s JOIN research_papers p "
+            " ON p.paper_id = s.paper_id WHERE p.project_id = r.project_id) AS summaries, "
+            "(SELECT COUNT(*) FROM literature_reviews l WHERE l.project_id = r.project_id) AS reviews, "
+            "(SELECT COUNT(*) FROM chat_history c WHERE c.project_id = r.project_id) AS questions "
+            "FROM research_projects r WHERE r.user_id = ? ORDER BY r.project_title",
+            (LOCAL_USER_ID,), fetch=True)
+
+    def questions_per_day(self, project_id: int | None = None) -> list[dict]:
+        """Number of chat questions per UTC day (one project, or all projects)."""
+        sql = ("SELECT DATE(c.created_at) AS day, COUNT(*) AS questions "
+               "FROM chat_history c JOIN research_projects r ON r.project_id = c.project_id "
+               "WHERE r.user_id = ? ")
+        params: tuple = (LOCAL_USER_ID,)
+        if project_id is not None:
+            sql += "AND c.project_id = ? "
+            params += (project_id,)
+        sql += "GROUP BY DATE(c.created_at) ORDER BY day"
+        return self._run(sql, params, fetch=True)

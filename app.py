@@ -2,6 +2,9 @@
 import streamlit as st
 # cd "C:\Users\ABHISHEK SINGH\Downloads\NexScholar-AI\NexScholar-AI"
 # .\.venv\Scripts\python.exe -m streamlit run app.py
+import pandas as pd
+from modules.analytics import (chunk_counts, totals, papers_chart,
+                               questions_chart, chunks_chart)
 import re
 from modules.docx_export import papers_cited, review_to_docx
 from modules.literature_review import write_review
@@ -56,13 +59,29 @@ def pick_project() -> int | None:
                                 format_func=names.get, key="current_project")
 
 
+STAT_COLUMNS = ["project_id", "project_title", "papers", "pages",
+                "summaries", "reviews", "questions"]
+
+
 def show_dashboard() -> None:
     st.subheader("Dashboard")
-    labels = ["Papers uploaded", "Papers analyzed", "Projects",
-              "Questions asked", "Reports generated"]
-    for column, label in zip(st.columns(len(labels)), labels):
-        column.metric(label, 0)
-    st.info("Placeholder numbers. Real statistics come later.")
+    stats = pd.DataFrame(get_db().project_stats(), columns=STAT_COLUMNS)
+    if stats.empty:
+        st.info("No projects yet. Create one in My Research Projects.")
+        return
+    numbers = totals(stats, chunk_counts(get_store()))
+    labels = list(numbers)
+    for row in (labels[:4], labels[4:]):
+        for column, label in zip(st.columns(4), row):
+            column.metric(label, numbers[label])
+
+    st.markdown("#### Projects")
+    st.dataframe(stats.drop(columns="project_id").rename(columns={
+        "project_title": "Project", "papers": "Papers", "pages": "Pages",
+        "summaries": "Summaries", "reviews": "Reviews", "questions": "Questions"}),
+        hide_index=True, use_container_width=True)
+    st.markdown("#### Papers, summaries and reviews per project")
+    st.plotly_chart(papers_chart(stats), use_container_width=True)
 
 
 def show_settings() -> None:
@@ -392,6 +411,34 @@ def show_literature_review(project_id: int) -> None:
             if st.button("Delete this review", key=f"del_review_{review['review_id']}"):
                 get_db().delete_review(review["review_id"], project_id)
                 st.rerun()
+def show_analytics(project_id: int) -> None:
+    st.subheader("Research Analytics")
+    project = get_db().get_project(project_id)
+    st.caption(f"Current project: {project['project_title']}")
+
+    papers = pd.DataFrame(get_db().list_papers(project_id),
+                          columns=["paper_id", "file_name", "page_count",
+                                   "processing_status", "upload_date"])
+    if papers.empty:
+        st.info("This project has no papers yet, so there is nothing to chart.")
+    else:
+        per_paper = chunk_counts(get_store()).merge(
+            papers[["paper_id", "file_name"]], on="paper_id")
+        st.markdown("#### Chunks per paper")
+        st.plotly_chart(chunks_chart(per_paper), use_container_width=True)
+        st.dataframe(papers[["file_name", "page_count", "processing_status"]].rename(
+            columns={"file_name": "Paper", "page_count": "Pages",
+                     "processing_status": "Status"}),
+            hide_index=True, use_container_width=True)
+
+    per_day = pd.DataFrame(get_db().questions_per_day(project_id),
+                           columns=["day", "questions"])
+    st.markdown("#### Questions asked per day")
+    if per_day.empty:
+        st.info("No questions asked in this project yet.")
+    else:
+        st.plotly_chart(questions_chart(per_day), use_container_width=True)
+        st.caption("Days are in UTC.")
 def main() -> None:
     st.set_page_config(page_title=config.APP_NAME, page_icon="📚", layout="wide")
     st.sidebar.title(f"📚 {config.APP_NAME}")
@@ -420,6 +467,8 @@ def main() -> None:
         show_gap_analysis(project_id)
     elif page == "Literature Review":
         show_literature_review(project_id)
+    elif page == "Research Analytics":
+        show_analytics(project_id)
     else:
         st.subheader(page)
         st.warning("Planned. Not built yet.")
