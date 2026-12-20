@@ -2,6 +2,8 @@
 import streamlit as st
 # cd "C:\Users\ABHISHEK SINGH\Downloads\NexScholar-AI\NexScholar-AI"
 # .\.venv\Scripts\python.exe -m streamlit run app.py
+import re
+from modules.docx_export import papers_cited, review_to_docx
 from modules.literature_review import write_review
 from modules.research_gaps import find_gaps
 import config
@@ -368,6 +370,8 @@ def show_literature_review(project_id: int) -> None:
                     st.error(str(error))
 
     reviews = get_db().list_reviews(project_id)
+    page_counts = {p["file_name"]: p["page_count"]
+                   for p in get_db().list_papers(project_id)}
     st.markdown("### Saved reviews in this project")
     if not reviews:
         st.caption("No reviews yet.")
@@ -376,6 +380,15 @@ def show_literature_review(project_id: int) -> None:
             st.markdown(review["review_content"])
             st.caption("AI-written draft based on saved summaries. Check every claim "
                        "and citation against the PDFs before submitting it.")
+            cited = papers_cited(review["review_content"], papers)
+            file_bytes = review_to_docx(review["review_title"], project["project_title"],
+                                        review["created_at"], review["review_content"],
+                                        cited, page_counts)
+            safe_name = re.sub(r"[^A-Za-z0-9]+", "_", review["review_title"]).strip("_") or "review"
+            st.download_button(
+                "Download as Word", data=file_bytes, file_name=f"{safe_name}.docx",
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                key=f"dl_review_{review['review_id']}")
             if st.button("Delete this review", key=f"del_review_{review['review_id']}"):
                 get_db().delete_review(review["review_id"], project_id)
                 st.rerun()
