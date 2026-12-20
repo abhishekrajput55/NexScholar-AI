@@ -24,7 +24,7 @@ def cited_numbers(answer: str, total: int) -> tuple[list[int], list[int]]:
 
 
 def ask(llm: GeminiClient, store: VectorStore, model, question: str,
-        top_k: int, paper_ids: list[str]) -> dict:
+    top_k: int, paper_ids: list[str] | None) -> dict:
     if not question.strip():
         raise LLMError("Please type a question first.")
     start = time.perf_counter()

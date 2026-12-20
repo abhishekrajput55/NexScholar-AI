@@ -1,16 +1,17 @@
-"""Day 1: the app shell with sidebar navigation and a placeholder dashboard."""
+"""NexScholar AI: Streamlit screens. Logic lives in modules/ and database/."""
 import streamlit as st
+# cd "C:\Users\ABHISHEK SINGH\Downloads\NexScholar-AI\NexScholar-AI"
+# .\.venv\Scripts\python.exe -m streamlit run app.py
 
 import config
-from modules.llm_client import GeminiClient, LLMError
-from modules.ai_summarizer import summarize
-from modules.pdf_processor import PDFError, extract_pdf
-from modules.text_chunker import chunk_paper
-from modules.embedding_manager import load_model
-from modules.vector_store import VectorStore
-from modules.rag_pipeline import ask
 from database.db_manager import Database, DatabaseError
-# .\.venv\Scripts\python.exe -m streamlit run app.py
+from modules.ai_summarizer import summarize
+from modules.embedding_manager import load_model
+from modules.llm_client import GeminiClient, LLMError
+from modules.pdf_processor import PDFError, extract_pdf
+from modules.rag_pipeline import ask
+from modules.text_chunker import chunk_paper
+from modules.vector_store import VectorStore
 
 PAGES = [
     "Dashboard", "My Research Projects", "Upload Papers", "Paper Summarizer",
@@ -19,13 +20,42 @@ PAGES = [
 ]
 
 
+@st.cache_resource
+def get_model():
+    return load_model(config.EMBEDDING_MODEL)
+
+
+@st.cache_resource
+def get_store() -> VectorStore:
+    return VectorStore(str(config.CHROMA_DIR))
+
+
+@st.cache_resource
+def get_db() -> Database:
+    return Database(config.DB_PATH)
+
+
+def pick_project() -> int | None:
+    """Sidebar menu that decides which project every page works in."""
+    projects = get_db().list_projects()
+    if not projects:
+        st.sidebar.info("No project yet. Create one first.")
+        return None
+    names = {p["project_id"]: p["project_title"] for p in projects}
+    if st.session_state.get("current_project") not in names:
+        st.session_state.pop("current_project", None)
+    return st.sidebar.selectbox("Current project", list(names),
+                                format_func=names.get, key="current_project")
+
+
 def show_dashboard() -> None:
     st.subheader("Dashboard")
     labels = ["Papers uploaded", "Papers analyzed", "Projects",
               "Questions asked", "Reports generated"]
     for column, label in zip(st.columns(len(labels)), labels):
         column.metric(label, 0)
-    st.info("No data yet. Paper upload arrives in Week 2.")
+    st.info("Placeholder numbers. Real statistics come later.")
+
 
 def show_settings() -> None:
     st.subheader("Settings")
@@ -40,6 +70,7 @@ def show_settings() -> None:
         except LLMError as error:
             st.error(str(error))
 
+
 def show_summarizer() -> None:
     st.subheader("Paper Summarizer")
     text = st.text_area("Paste an abstract or a section of a paper", height=250)
@@ -52,17 +83,6 @@ def show_summarizer() -> None:
             st.caption("AI-generated draft. Check it against the paper.")
         except LLMError as error:
             st.error(str(error))
-@st.cache_resource
-def get_model():
-    return load_model(config.EMBEDDING_MODEL)
-
-
-@st.cache_resource
-def get_store() -> VectorStore:
-    return VectorStore(str(config.CHROMA_DIR))
-@st.cache_resource
-def get_db() -> Database:
-    return Database(config.DB_PATH)
 
 
 def show_projects() -> None:
@@ -76,7 +96,8 @@ def show_projects() -> None:
         if st.form_submit_button("Create project"):
             try:
                 db.create_project(title, description)
-                st.success("Project created.")
+                st.toast("Project created.")
+                st.rerun()
             except DatabaseError as error:
                 st.error(str(error))
 
@@ -86,35 +107,102 @@ def show_projects() -> None:
         return
 
     for project in projects:
+        pid = project["project_id"]
         with st.expander(project["project_title"]):
-            st.caption(f"Created: {project['created_at']}")
-            new_title = st.text_input("Title", project["project_title"],
-                                      key=f"title_{project['project_id']}")
+            st.caption(f"Created (UTC): {project['created_at']} | "
+                       f"Papers: {len(db.list_papers(pid))}")
+            new_title = st.text_input("Title", project["project_title"], key=f"title_{pid}")
             new_description = st.text_area("Description", project["description"],
-                                           key=f"desc_{project['project_id']}")
+                                           key=f"desc_{pid}")
             save, delete = st.columns(2)
-            if save.button("Save changes", key=f"save_{project['project_id']}"):
+            if save.button("Save changes", key=f"save_{pid}"):
                 try:
-                    db.update_project(project["project_id"], new_title, new_description)
+                    db.update_project(pid, new_title, new_description)
                     st.toast("Saved.")
                     st.rerun()
                 except DatabaseError as error:
                     st.error(str(error))
-            sure = delete.checkbox("I am sure", key=f"sure_{project['project_id']}")
-            if delete.button("Delete project", key=f"del_{project['project_id']}",
-                             disabled=not sure):
-                db.delete_project(project["project_id"])
-                st.rerun()
+            sure = delete.checkbox("I am sure", key=f"sure_{pid}")
+            if delete.button("Delete project", key=f"del_{pid}", disabled=not sure):
+                try:
+                    paper_ids = [p["paper_id"] for p in db.list_papers(pid)]
+                    get_store().delete_papers(paper_ids)   # vectors first
+                    db.delete_project(pid)                 # then the records
+                    st.rerun()
+                except Exception as error:
+                    st.error(f"Could not delete the project: {error}")
 
-def show_search() -> None:
-    st.subheader("AI Research Chat")
-    store = get_store()
-    papers = store.list_papers()
-    if not papers:
-        st.info("Add a paper from the Upload Papers page first.")
+
+def show_upload(project_id: int | None) -> None:
+    st.subheader("Upload Papers")
+    if project_id is None:
+        st.info("Create a project on 'My Research Projects' first.")
+        return
+    db = get_db()
+
+    files = st.file_uploader("Choose PDF files", type="pdf", accept_multiple_files=True)
+    papers = st.session_state.setdefault("papers", {})
+    for file in files or []:
+        try:
+            paper = extract_pdf(file.name, file.getvalue(), config.MAX_PDF_MB)
+            paper["doc_id"] = f"{project_id}-{paper['doc_id']}"   # unique per project
+            paper["project_id"] = project_id
+            papers[paper["doc_id"]] = paper
+        except PDFError as error:
+            st.error(f"{file.name}: {error}")
+
+    saved = db.list_papers(project_id)
+    if saved:
+        with st.expander(f"Saved papers in this project ({len(saved)})"):
+            for item in saved:
+                st.write(f"{item['file_name']} | {item['page_count']} pages | "
+                         f"{item['processing_status']}")
+
+    mine = {key: value for key, value in papers.items()
+            if value["project_id"] == project_id}
+    if not mine:
+        st.info("Upload a PDF to add it to this project.")
         return
 
-    chosen = st.multiselect("Ask about (empty means all papers)",
+    doc_id = st.selectbox("Paper", list(mine),
+                          format_func=lambda key: mine[key]["file_name"])
+    paper = mine[doc_id]
+    st.write(f"Pages: {paper['page_count']}")
+    if paper["empty_pages"]:
+        st.warning(f"Little or no text on pages: {paper['empty_pages']}")
+    number = st.number_input("Page", 1, paper["page_count"], 1, key=f"page_{doc_id}")
+    with st.container(height=400):
+        st.text(paper["pages"][number - 1]["text"])
+
+    chunks = chunk_paper(paper, config.CHUNK_SIZE, config.CHUNK_OVERLAP)
+    on_page = [c for c in chunks if c["page_number"] == number]
+    st.write(f"Chunks in paper: {len(chunks)} | on this page: {len(on_page)}")
+    if chunks and st.button("Add this paper to the project"):
+        try:
+            with st.spinner("Creating embeddings..."):
+                added = get_store().add_paper(chunks, get_model())
+                db.add_paper(project_id, doc_id, paper["file_name"], paper["page_count"])
+            st.success(f"Added {added} chunks." if added else "Already added.")
+        except DatabaseError as error:
+            st.error(str(error))
+
+    for chunk in on_page:
+        with st.expander(chunk["chunk_id"]):
+            st.text(chunk["text"])
+
+
+def show_search(project_id: int | None) -> None:
+    st.subheader("AI Research Chat")
+    if project_id is None:
+        st.info("Create a project on 'My Research Projects' first.")
+        return
+    db, store = get_db(), get_store()
+    papers = {p["paper_id"]: p["file_name"] for p in db.list_papers(project_id)}
+    if not papers:
+        st.info("This project has no papers yet. Add one on the Upload Papers page.")
+        return
+
+    chosen = st.multiselect("Ask about (empty means all papers in this project)",
                             list(papers), format_func=papers.get)
     question = st.text_input("Your question")
     history = st.session_state.setdefault("chat", [])
@@ -124,14 +212,16 @@ def show_search() -> None:
             llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
             with st.spinner("Searching and writing the answer..."):
                 result = ask(llm, store, get_model(), question,
-                             config.TOP_K, chosen)
-            history.insert(0, {"question": question, **result})
-        except LLMError as error:
+                             config.TOP_K, chosen or list(papers))
+            db.add_chat(project_id, question, result["answer"])
+            history.insert(0, {"project_id": project_id, "question": question, **result})
+        except (LLMError, DatabaseError) as error:
             st.error(str(error))
 
-    for item in history:
+    for item in [h for h in history if h["project_id"] == project_id]:
         st.markdown(f"**Q: {item['question']}**")
         st.info(item["answer"])
+        st.caption("AI-generated from the passages below. Check the evidence.")
         st.caption(f"Search: {item['search_seconds']:.1f}s | "
                    f"Gemini: {item['gemini_seconds']:.1f}s")
         if item["bad_citations"]:
@@ -142,63 +232,32 @@ def show_search() -> None:
                      f"| score {hit['score']:.2f} | {used}")
             with st.expander(title):
                 st.text(hit["text"])
-def show_upload() -> None:
-    st.subheader("Upload Papers")
-    files = st.file_uploader("Choose PDF files", type="pdf", accept_multiple_files=True)
-    papers = st.session_state.setdefault("papers", {})
 
-    for file in files or []:
-        try:
-            paper = extract_pdf(file.name, file.getvalue(), config.MAX_PDF_MB)
-            papers[paper["doc_id"]] = paper
-        except PDFError as error:
-            st.error(f"{file.name}: {error}")
+    saved = db.list_chat(project_id)
+    if saved:
+        with st.expander(f"Saved question history ({len(saved)})"):
+            for row in saved:
+                st.markdown(f"**Q: {row['question']}**  \n{row['answer']}")
+                st.divider()
 
-    if not papers:
-        st.info("No papers yet. Upload a PDF to begin.")
-        return
 
-    st.success(f"{len(papers)} paper(s) ready.")
-    doc_id = st.selectbox("Paper", list(papers),
-                          format_func=lambda key: papers[key]["file_name"])
-    paper = papers[doc_id]
-    st.write(f"Pages: {paper['page_count']}")
-    if paper["empty_pages"]:
-        st.warning(f"Little or no text on pages: {paper['empty_pages']}")
-    number = st.number_input("Page", 1, paper["page_count"], 1, key=f"page_{doc_id}")
-    with st.container(height=400):
-        st.text(paper["pages"][number - 1]["text"])
-
-    chunks = chunk_paper(paper, config.CHUNK_SIZE, config.CHUNK_OVERLAP)
-    if chunks and st.button("Add this paper to search"):
-        with st.spinner("Creating embeddings..."):
-            added = get_store().add_paper(chunks, get_model())
-        st.success(f"Added {added} chunks." if added else "Already added.")
-
-    on_page = [c for c in chunks if c["page_number"] == number]
-    st.write(f"Chunks in paper: {len(chunks)} | on this page: {len(on_page)}")
-    for chunk in on_page:
-        with st.expander(chunk["chunk_id"]):
-            st.text(chunk["text"])
-    
 def main() -> None:
     st.set_page_config(page_title=config.APP_NAME, page_icon="📚", layout="wide")
     st.sidebar.title(f"📚 {config.APP_NAME}")
     page = st.sidebar.radio("Navigate", PAGES)
+    project_id = pick_project()
 
     st.title(config.APP_NAME)
     st.caption(config.APP_TAGLINE)
 
     if page == "Dashboard":
         show_dashboard()
-    elif page == "About":
-        st.write("An Intelligent Research Paper Analysis, Literature Review and Knowledge Discovery Platform")
     elif page == "My Research Projects":
         show_projects()
-    elif page == "AI Research Chat":
-        show_search()
     elif page == "Upload Papers":
-        show_upload()
+        show_upload(project_id)
+    elif page == "AI Research Chat":
+        show_search(project_id)
     elif page == "Paper Summarizer":
         show_summarizer()
     elif page == "Settings":

@@ -80,3 +80,37 @@ class Database:
             "DELETE FROM research_projects WHERE project_id = ? AND user_id = ?",
             (project_id, LOCAL_USER_ID))
         return cursor.rowcount == 1
+
+    def add_paper(self, project_id: int, paper_id: str, file_name: str,
+                  page_count: int, status: str = "embedded") -> None:
+        if self.get_project(project_id) is None:
+            raise DatabaseError("That project does not exist.")
+        self._run(
+            "INSERT INTO research_papers (paper_id, project_id, file_name, page_count, "
+            "processing_status) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(paper_id) DO UPDATE SET page_count = excluded.page_count, "
+            "processing_status = excluded.processing_status",
+            (paper_id, project_id, file_name, page_count, status))
+
+    def list_papers(self, project_id: int) -> list[dict]:
+        return self._run(
+            "SELECT p.paper_id, p.file_name, p.page_count, p.processing_status, "
+            "p.upload_date FROM research_papers p "
+            "JOIN research_projects r ON r.project_id = p.project_id "
+            "WHERE p.project_id = ? AND r.user_id = ? ORDER BY p.upload_date DESC",
+            (project_id, LOCAL_USER_ID), fetch=True)
+
+    def add_chat(self, project_id: int, question: str, answer: str) -> None:
+        if self.get_project(project_id) is None:
+            raise DatabaseError("That project does not exist.")
+        self._run(
+            "INSERT INTO chat_history (project_id, question, answer) VALUES (?, ?, ?)",
+            (project_id, question.strip(), answer))
+
+    def list_chat(self, project_id: int, limit: int = 20) -> list[dict]:
+        return self._run(
+            "SELECT c.question, c.answer, c.created_at FROM chat_history c "
+            "JOIN research_projects r ON r.project_id = c.project_id "
+            "WHERE c.project_id = ? AND r.user_id = ? "
+            "ORDER BY c.chat_id DESC LIMIT ?",
+            (project_id, LOCAL_USER_ID, limit), fetch=True)

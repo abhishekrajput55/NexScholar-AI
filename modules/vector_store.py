@@ -39,15 +39,23 @@ class VectorStore:
         metadatas = self.collection.get(include=["metadatas"])["metadatas"]
         return {m["paper_id"]: m["file_name"] for m in metadatas}
 
-    def search(self, query: str, model, top_k: int, paper_ids: list[str]) -> list[dict]:
+    def search(self, query: str, model, top_k: int,
+               paper_ids: list[str] | None) -> list[dict]:
+        """paper_ids=None searches every paper; an empty list finds nothing."""
+        if paper_ids is not None and not paper_ids:
+            return []
         vector = model.encode([query], normalize_embeddings=True)
         result = self.collection.query(
             query_embeddings=vector.tolist(),
             n_results=top_k,
-            where={"paper_id": {"$in": paper_ids}} if paper_ids else None,
+            where={"paper_id": {"$in": paper_ids}} if paper_ids is not None else None,
         )
         return [
             {**meta, "text": text, "score": 1 - distance}
             for text, meta, distance in zip(
                 result["documents"][0], result["metadatas"][0], result["distances"][0])
         ]
+
+    def delete_papers(self, paper_ids: list[str]) -> None:
+        if paper_ids:
+            self.collection.delete(where={"paper_id": {"$in": paper_ids}})
