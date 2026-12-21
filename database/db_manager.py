@@ -1,5 +1,6 @@
 """All SQLite work happens here. The rest of the app never writes SQL."""
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).resolve().parent / "schema.sql"
@@ -15,7 +16,7 @@ class Database:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with self._connect() as connection:
+            with closing(self._connect()) as connection, connection:
                 connection.executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
                 connection.execute(
                     "INSERT OR IGNORE INTO users (user_id, name) VALUES (?, ?)",
@@ -32,7 +33,7 @@ class Database:
 
     def _run(self, sql: str, params: tuple = (), fetch: bool = False):
         try:
-            with self._connect() as connection:   # commits, or rolls back on error
+            with closing(self._connect()) as connection, connection:   # commit or roll back, then closeon error
                 cursor = connection.execute(sql, params)
                 return [dict(row) for row in cursor.fetchall()] if fetch else cursor
         except sqlite3.IntegrityError as error:

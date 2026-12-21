@@ -1,0 +1,74 @@
+[
+  {
+    "id": "q1",
+    "paper": "1706.03762v7.pdf",
+    "question": "How long did training take?",
+    "expected_pages": [7]
+  },
+  {
+    "id": "q2",
+    "paper": "1706.03762v7.pdf",
+    "question": "What BLEU score did the big Transformer get on English-to-German translation?",
+    "expected_pages": [1, 8]
+  },
+  {
+    "id": "q3",
+    "paper": "1706.03762v7.pdf",
+    "question": "Which optimizer was used for training?",
+    "expected_pages": [7]
+  },
+  {
+    "id": "q4",
+    "paper": "1706.03762v7.pdf",
+    "question": "How many attention heads does the base model use?",
+    "expected_pages": [5, 9]
+  },
+  {
+    "id": "q5",
+    "paper": "1706.03762v7.pdf",
+    "question": "How many layers does the encoder have?",
+    "expected_pages": [3]
+  },
+  {
+    "id": "q6",
+    "paper": "1706.03762v7.pdf",
+    "question": "Why did the authors prefer self-attention over recurrent layers?",
+    "expected_pages": [6, 7]
+  },
+  {
+    "id": "q7",
+    "paper": "1706.03762v7.pdf",
+    "question": "What regularization methods were used during training?",
+    "expected_pages": [7, 8]
+  },
+  {
+    "id": "q8",
+    "paper": "1810.04805v2.pdf",
+    "question": "What are the two pre-training tasks of BERT?",
+    "expected_pages": [1, 4]
+  },
+  {
+    "id": "q9",
+    "paper": "1810.04805v2.pdf",
+    "question": "What percentage of tokens is masked in the masked language model?",
+    "expected_pages": [4]
+  },
+  {
+    "id": "q10",
+    "paper": "1810.04805v2.pdf",
+    "question": "What data was BERT pre-trained on?",
+    "expected_pages": [5, 14]
+  },
+  {
+    "id": "q11",
+    "paper": "1810.04805v2.pdf",
+    "question": "How many parameters does BERT large have?",
+    "expected_pages": [3]
+  },
+  {
+    "id": "q12",
+    "paper": "1810.04805v2.pdf",
+    "question": "What GLUE score did BERT large reach?",
+    "expected_pages": [1, 6]
+  }
+]

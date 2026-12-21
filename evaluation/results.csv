@@ -1,0 +1,13 @@
+id,paper,question,expected_pages,rank,found_pages,search_seconds,gemini_seconds,bad_citations,answer,error
+q1,1706.03762v7.pdf,How long did training take?,7,1,1706.03762v7:p7 1706.03762v7:p7 1810.04805v2:p13 1810.04805v2:p14 1706.03762v7:p7,0.011,,,,
+q2,1706.03762v7.pdf,What BLEU score did the big Transformer get on English-to-German translation?,1 8,1,1706.03762v7:p8 1706.03762v7:p8 1706.03762v7:p8 1706.03762v7:p9 1706.03762v7:p1,0.01,,,,
+q3,1706.03762v7.pdf,Which optimizer was used for training?,7,1,1706.03762v7:p7 1706.03762v7:p7 1810.04805v2:p8 1810.04805v2:p6 1810.04805v2:p13,0.01,,,,
+q4,1706.03762v7.pdf,How many attention heads does the base model use?,5 9,2,1706.03762v7:p14 1706.03762v7:p5 1706.03762v7:p5 1706.03762v7:p3 1706.03762v7:p3,0.008,,,,
+q5,1706.03762v7.pdf,How many layers does the encoder have?,3,1,1706.03762v7:p3 1706.03762v7:p3 1706.03762v7:p5 1706.03762v7:p6 1706.03762v7:p5,0.012,,,,
+q6,1706.03762v7.pdf,Why did the authors prefer self-attention over recurrent layers?,6 7,1,1706.03762v7:p6 1706.03762v7:p6 1706.03762v7:p7 1706.03762v7:p5 1706.03762v7:p6,0.013,,,,
+q7,1706.03762v7.pdf,What regularization methods were used during training?,7 8,1,1706.03762v7:p7 1706.03762v7:p11 1810.04805v2:p3 1810.04805v2:p14 1810.04805v2:p3,0.011,,,,
+q8,1810.04805v2.pdf,What are the two pre-training tasks of BERT?,1 4,0,1810.04805v2:p14 1810.04805v2:p14 1810.04805v2:p3 1810.04805v2:p3 1810.04805v2:p8,0.012,,,,
+q9,1810.04805v2.pdf,What percentage of tokens is masked in the masked language model?,4,3,1810.04805v2:p12 1810.04805v2:p12 1810.04805v2:p4 1810.04805v2:p4 1810.04805v2:p16,0.01,,,,
+q10,1810.04805v2.pdf,What data was BERT pre-trained on?,5 14,1,1810.04805v2:p14 1810.04805v2:p3 1810.04805v2:p16 1810.04805v2:p8 1810.04805v2:p3,0.011,,,,
+q11,1810.04805v2.pdf,How many parameters does BERT large have?,3,2,1810.04805v2:p8 1810.04805v2:p3 1810.04805v2:p3 1810.04805v2:p6 1810.04805v2:p14,0.012,,,,
+q12,1810.04805v2.pdf,What GLUE score did BERT large reach?,1 6,1,1810.04805v2:p6 1810.04805v2:p3 1810.04805v2:p8 1810.04805v2:p5 1810.04805v2:p14,0.012,,,,
