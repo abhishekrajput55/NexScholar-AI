@@ -67,6 +67,17 @@ CREATE TABLE IF NOT EXISTS paper_summaries (
     model_name     TEXT,
     created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS project_analyses (
+    analysis_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id   INTEGER NOT NULL REFERENCES research_projects(project_id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL CHECK (kind IN ('comparison', 'gaps')),
+    paper_names  TEXT NOT NULL,
+    content      TEXT NOT NULL,
+    model_name   TEXT,
+    created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_analyses_project ON project_analyses(project_id);
 CREATE INDEX IF NOT EXISTS idx_projects_user ON research_projects(user_id);
 CREATE INDEX IF NOT EXISTS idx_papers_project ON research_papers(project_id);
 CREATE INDEX IF NOT EXISTS idx_chat_project ON chat_history(project_id);

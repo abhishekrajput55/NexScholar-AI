@@ -6,7 +6,7 @@ from docx import Document
 from docx.shared import Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 
-TOKEN = re.compile(r"\*\*(.+?)\*\*|\$(.+?)\$")
+TOKEN = re.compile(r"\*\*(.+?)\*\*|\$(.+?)\$|`([^`]+)`")
 SCRIPT = re.compile(r"_\{(.+?)\}|\^\{(.+?)\}")
 HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 
@@ -32,15 +32,20 @@ def add_math(paragraph, expression: str) -> None:
 
 
 def add_text(paragraph, text: str) -> None:
-    """Add text to a paragraph: **bold** becomes bold, $formula$ becomes plain text."""
+    """Add text to a paragraph: **bold** becomes bold, $formula$ becomes plain text,
+    `code` gets a code font."""
     position = 0
     for match in TOKEN.finditer(text):
         formula = match.group(2)
-        if formula is not None and not any(mark in formula for mark in "\\_^"):
-            continue                       # something like "$5 and $10": keep as written
+        if formula is not None:
+            after = text[match.end():match.end() + 1]
+            if formula != formula.strip() or after.isdigit():
+                continue                   # something like "$5 and $10": keep as written
         paragraph.add_run(text[position:match.start()])
         if match.group(1) is not None:
             paragraph.add_run(match.group(1)).bold = True
+        elif match.group(3) is not None:
+            paragraph.add_run(match.group(3)).font.name = "Consolas"
         else:
             add_math(paragraph, formula)
         position = match.end()

@@ -2,6 +2,7 @@
 import streamlit as st
 # cd "C:\Users\ABHISHEK SINGH\Downloads\NexScholar-AI\NexScholar-AI"
 # .\.venv\Scripts\python.exe -m streamlit run app.py
+from modules.report_export import build_report
 import pandas as pd
 from modules.analytics import (chunk_counts, totals, papers_chart,
                                questions_chart, chunks_chart)
@@ -296,6 +297,20 @@ def show_paper_summary(project_id: int) -> None:
         st.markdown(saved["summary_text"])
         st.caption(f"Saved {saved['created_at']} UTC | model: {saved['model_name']} | "
                    "AI-written summary. Check important facts against the PDF.")
+def show_saved_analyses(project_id: int, kind: str, heading: str, warning: str) -> None:
+    st.markdown(f"### {heading}")
+    items = get_db().list_analyses(project_id, kind)
+    if not items:
+        st.caption("Nothing saved yet.")
+    for item in items:
+        with st.expander(f"{item['paper_names']}  |  {item['created_at']} UTC"):
+            st.markdown(item["content"])
+            st.caption(warning)
+            if st.button("Delete this result", key=f"del_analysis_{item['analysis_id']}"):
+                get_db().delete_analysis(item["analysis_id"], project_id)
+                st.rerun()
+
+
 def show_comparison(project_id: int) -> None:
     st.subheader("Paper Comparison")
     prefix = f"{project_id}-"
@@ -303,30 +318,31 @@ def show_comparison(project_id: int) -> None:
               if pid.startswith(prefix)}
     if len(papers) < 2:
         st.info("Save at least 2 papers in this project to compare them.")
-        return
-    chosen = st.multiselect("Choose 2 to 4 papers", list(papers),
-                            format_func=lambda pid: papers[pid], key="compare_papers")
-    cache_key = f"comparison_{project_id}"
-    if st.button("Compare these papers"):
-        if not 2 <= len(chosen) <= 4:
-            st.warning("Please choose between 2 and 4 papers.")
-        else:
-            try:
-                with st.spinner("Preparing summaries and comparing..."):
-                    llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
-                    result = compare_papers(llm, get_store(), get_db(),
-                                            {pid: papers[pid] for pid in chosen},
-                                            config.GEMINI_MODEL)
-                st.session_state[cache_key] = (
-                    result, [papers[pid] for pid in chosen])
-            except (LLMError, DatabaseError) as error:
-                st.error(str(error))
-    if cache_key in st.session_state:
-        result, names = st.session_state[cache_key]
-        st.caption("Compared: " + ", ".join(names))
-        st.markdown(result)
-        st.caption("AI-written comparison based on saved summaries. "
-                   "Check important facts against the PDFs.")
+    else:
+        chosen = st.multiselect("Choose 2 to 4 papers", list(papers),
+                                format_func=lambda pid: papers[pid], key="compare_papers")
+        if st.button("Compare these papers"):
+            if not 2 <= len(chosen) <= 4:
+                st.warning("Please choose between 2 and 4 papers.")
+            else:
+                try:
+                    with st.spinner("Preparing summaries and comparing..."):
+                        llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
+                        result = compare_papers(llm, get_store(), get_db(),
+                                                {pid: papers[pid] for pid in chosen},
+                                                config.GEMINI_MODEL)
+                    get_db().save_analysis(project_id, "comparison",
+                                           [papers[pid] for pid in chosen],
+                                           result, config.GEMINI_MODEL)
+                    st.toast("Comparison saved.")
+                    st.rerun()
+                except (LLMError, DatabaseError) as error:
+                    st.error(str(error))
+    show_saved_analyses(project_id, "comparison", "Saved comparisons",
+                        "AI-written comparison based on saved summaries. "
+                        "Check important facts against the PDFs.")
+
+
 def show_gap_analysis(project_id: int) -> None:
     st.subheader("Research Gap Analysis")
     prefix = f"{project_id}-"
@@ -334,30 +350,30 @@ def show_gap_analysis(project_id: int) -> None:
               if pid.startswith(prefix)}
     if not papers:
         st.info("Save at least 1 paper in this project first.")
-        return
-    chosen = st.multiselect("Choose 1 to 5 papers", list(papers),
-                            format_func=lambda pid: papers[pid], key="gap_papers")
-    cache_key = f"gaps_{project_id}"
-    if st.button("Find research gaps"):
-        if not 1 <= len(chosen) <= 5:
-            st.warning("Please choose between 1 and 5 papers.")
-        else:
-            try:
-                with st.spinner("Preparing summaries and looking for gaps..."):
-                    llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
-                    result = find_gaps(llm, get_store(), get_db(),
-                                       {pid: papers[pid] for pid in chosen},
-                                       config.GEMINI_MODEL)
-                st.session_state[cache_key] = (result, [papers[pid] for pid in chosen])
-            except (LLMError, DatabaseError) as error:
-                st.error(str(error))
-    if cache_key in st.session_state:
-        result, names = st.session_state[cache_key]
-        st.caption("Analysed: " + ", ".join(names))
-        st.markdown(result)
-        st.warning("The gaps are the AI's interpretation of the summaries, not facts "
-                   "from the papers. Check them against the PDFs and the wider literature "
-                   "before using them.")
+    else:
+        chosen = st.multiselect("Choose 1 to 5 papers", list(papers),
+                                format_func=lambda pid: papers[pid], key="gap_papers")
+        if st.button("Find research gaps"):
+            if not 1 <= len(chosen) <= 5:
+                st.warning("Please choose between 1 and 5 papers.")
+            else:
+                try:
+                    with st.spinner("Preparing summaries and looking for gaps..."):
+                        llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
+                        result = find_gaps(llm, get_store(), get_db(),
+                                           {pid: papers[pid] for pid in chosen},
+                                           config.GEMINI_MODEL)
+                    get_db().save_analysis(project_id, "gaps",
+                                           [papers[pid] for pid in chosen],
+                                           result, config.GEMINI_MODEL)
+                    st.toast("Gap analysis saved.")
+                    st.rerun()
+                except (LLMError, DatabaseError) as error:
+                    st.error(str(error))
+    show_saved_analyses(project_id, "gaps", "Saved gap analyses",
+                        "The gaps are the AI's interpretation of the summaries, not facts "
+                        "from the papers. Check them against the PDFs and the wider "
+                        "literature before using them.")
 def show_literature_review(project_id: int) -> None:
     st.subheader("Literature Review")
     project = get_db().get_project(project_id)
@@ -439,6 +455,24 @@ def show_analytics(project_id: int) -> None:
     else:
         st.plotly_chart(questions_chart(per_day), use_container_width=True)
         st.caption("Days are in UTC.")
+
+    st.markdown("#### Project report")
+    paper_rows = get_db().list_papers(project_id)
+    summary_texts = {}
+    for row in paper_rows:
+        saved = get_db().get_summary(row["paper_id"])
+        if saved:
+            summary_texts[row["paper_id"]] = saved["summary_text"]
+    report_bytes = build_report(project, paper_rows, summary_texts,
+                                get_db().list_analyses(project_id),
+                                get_db().list_reviews(project_id))
+    st.download_button(
+        "Download project report (Word)", data=report_bytes,
+        file_name="project_report.docx",
+        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        key=f"report_{project_id}")
+    st.caption("Includes papers, saved summaries, comparisons, gap analyses, "
+               "literature reviews and references.")
 def main() -> None:
     st.set_page_config(page_title=config.APP_NAME, page_icon="📚", layout="wide")
     st.sidebar.title(f"📚 {config.APP_NAME}")

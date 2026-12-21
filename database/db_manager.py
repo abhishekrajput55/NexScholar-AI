@@ -178,3 +178,32 @@ class Database:
             params += (project_id,)
         sql += "GROUP BY DATE(c.created_at) ORDER BY day"
         return self._run(sql, params, fetch=True)
+    def save_analysis(self, project_id: int, kind: str, paper_names: list[str],
+                      content: str, model_name: str) -> int:
+        if self.get_project(project_id) is None:
+            raise DatabaseError("That project does not exist.")
+        if not content.strip():
+            raise DatabaseError("There is no text to save.")
+        cursor = self._run(
+            "INSERT INTO project_analyses (project_id, kind, paper_names, content, model_name) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (project_id, kind, ", ".join(paper_names), content, model_name))
+        return cursor.lastrowid
+
+    def list_analyses(self, project_id: int, kind: str | None = None) -> list[dict]:
+        sql = ("SELECT a.analysis_id, a.kind, a.paper_names, a.content, a.model_name, "
+               "a.created_at FROM project_analyses a "
+               "JOIN research_projects r ON r.project_id = a.project_id "
+               "WHERE a.project_id = ? AND r.user_id = ? ")
+        params: tuple = (project_id, LOCAL_USER_ID)
+        if kind is not None:
+            sql += "AND a.kind = ? "
+            params += (kind,)
+        sql += "ORDER BY a.analysis_id DESC"
+        return self._run(sql, params, fetch=True)
+
+    def delete_analysis(self, analysis_id: int, project_id: int) -> bool:
+        cursor = self._run(
+            "DELETE FROM project_analyses WHERE analysis_id = ? AND project_id = ?",
+            (analysis_id, project_id))
+        return cursor.rowcount > 0
