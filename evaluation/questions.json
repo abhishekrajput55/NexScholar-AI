@@ -70,5 +70,26 @@
     "paper": "1810.04805v2.pdf",
     "question": "What GLUE score did BERT large reach?",
     "expected_pages": [1, 6]
+  },
+  {
+    "id": "q13",
+    "paper": "",
+    "question": "What is the capital of France?",
+    "expected_pages": [],
+    "should_refuse": true
+  },
+  {
+    "id": "q14",
+    "paper": "",
+    "question": "Who won the 2018 FIFA World Cup?",
+    "expected_pages": [],
+    "should_refuse": true
+  },
+  {
+    "id": "q15",
+    "paper": "",
+    "question": "What accuracy did the paper report on the ImageNet image classification benchmark?",
+    "expected_pages": [],
+    "should_refuse": true
   }
 ]
