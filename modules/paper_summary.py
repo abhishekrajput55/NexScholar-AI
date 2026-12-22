@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 PROMPT_FILE = Path(__file__).resolve().parent.parent / "prompts" / "paper_summary_prompt.txt"
-MAX_WORDS = 12000   # safety limit for very long papers
+MAX_WORDS = 30000   # safety limit for very long papers
 ID_PATTERN = re.compile(r"_p(\d+)_c(\d+)$")
 
 
