@@ -57,7 +57,8 @@ def evaluate(questions: list[dict], store, model, paper_ids: list[str], top_k: i
                 hits = store.search(item["question"], model, top_k, paper_ids)
                 row["search_seconds"] = round(time.perf_counter() - start, 3)
             if not item.get("should_refuse"):
-                rank = find_rank(hits, item["paper"], item["expected_pages"])
+                ranked = [h for h in hits if not h.get("context")]      # continuations do not count
+                rank = find_rank(ranked, item["paper"], item["expected_pages"])
                 row["rank"] = rank if rank is not None else 0
             row["found_pages"] = " ".join(f"{h['file_name'][:12]}:p{h['page_number']}" for h in hits)
         except Exception as error:               # one bad question must not stop the run
@@ -129,6 +130,8 @@ def main() -> None:
     parser.add_argument("--project", type=int, required=True, help="project id (the number before the dash in a chunk id)")
     parser.add_argument("--questions", default=str(QUESTIONS_FILE))
     parser.add_argument("--top-k", type=int, default=config.TOP_K)
+    parser.add_argument("--no-expand", action="store_true",
+                        help="do not add the continuation of passages cut off at a page end")
     parser.add_argument("--with-gemini", action="store_true",
                         help="also ask Gemini for each answer (uses your API quota)")
     args = parser.parse_args()
@@ -154,7 +157,10 @@ def main() -> None:
     llm = ask = None
     if args.with_gemini:
         from modules.llm_client import GeminiClient
-        from modules.rag_pipeline import ask
+        from functools import partial
+
+        from modules.rag_pipeline import ask as ask_with_expand
+        ask = partial(ask_with_expand, expand=not args.no_expand)
         llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
 
     rows, summary = evaluate(questions, store, model, list(papers), args.top_k,

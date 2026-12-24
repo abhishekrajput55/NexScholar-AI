@@ -56,6 +56,12 @@ class VectorStore:
                 result["documents"][0], result["metadatas"][0], result["distances"][0])
         ]
 
+    def get_chunks(self, ids: list[str]) -> dict[str, dict]:
+        """Chunks by id (ids that do not exist are simply missing from the result)."""
+        result = self.collection.get(ids=ids, include=["documents", "metadatas"])
+        return {chunk_id: {**meta, "text": text}
+                for chunk_id, text, meta in zip(result["ids"], result["documents"], result["metadatas"])}
+
     def delete_papers(self, paper_ids: list[str]) -> None:
         if paper_ids:
             self.collection.delete(where={"paper_id": {"$in": paper_ids}})

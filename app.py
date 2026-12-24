@@ -256,8 +256,9 @@ def show_search(project_id: int | None) -> None:
             st.warning(f"Citation(s) {item['bad_citations']} point to no passage.")
         for number, hit in enumerate(item["hits"], start=1):
             used = "cited" if number in item["cited"] else "not cited"
+            how = "continuation" if hit.get("context") else f"score {hit['score']:.2f}"
             title = (f"[{number}] {hit['file_name']} | page {hit['page_number']} "
-                     f"| score {hit['score']:.2f} | {used}")
+                     f"| {how} | {used}")
             with st.expander(title):
                 st.text(hit["text"])
 

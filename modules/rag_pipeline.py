@@ -2,7 +2,7 @@
 import re
 import time
 from pathlib import Path
-
+from modules.neighbours import add_continuations
 from modules.llm_client import GeminiClient, LLMError
 from modules.vector_store import VectorStore
 
@@ -24,12 +24,15 @@ def cited_numbers(answer: str, total: int) -> tuple[list[int], list[int]]:
 
 
 def ask(llm: GeminiClient, store: VectorStore, model, question: str,
-    top_k: int, paper_ids: list[str] | None) -> dict:
+        top_k: int, paper_ids: list[str] | None, expand: bool = True) -> dict:
     if not question.strip():
         raise LLMError("Please type a question first.")
     start = time.perf_counter()
     hits = store.search(question, model, top_k, paper_ids)
+    if expand and hits:
+        hits = add_continuations(hits, store)       # may add the start of the next page
     search_seconds = time.perf_counter() - start
+    
     if not hits:
         return {"answer": NO_EVIDENCE, "hits": [], "cited": [], "bad_citations": [],
                 "search_seconds": search_seconds, "gemini_seconds": 0.0}
