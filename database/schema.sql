@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS chat_history (
     project_id INTEGER NOT NULL REFERENCES research_projects(project_id) ON DELETE CASCADE,
     question   TEXT NOT NULL,
     answer     TEXT NOT NULL,
+    sources    TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

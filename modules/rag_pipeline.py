@@ -43,3 +43,12 @@ def ask(llm: GeminiClient, store: VectorStore, model, question: str,
     cited, bad = cited_numbers(answer, len(hits))
     return {"answer": answer, "hits": hits, "cited": cited, "bad_citations": bad,
             "search_seconds": search_seconds, "gemini_seconds": gemini_seconds}
+
+
+def cited_sources(result: dict) -> list[dict]:
+    """The passages an answer actually cites: number, file name and page.
+    Saved with the answer, so the numbers in [2] still mean something after a refresh."""
+    return [{"number": number,
+             "file_name": result["hits"][number - 1]["file_name"],
+             "page_number": result["hits"][number - 1]["page_number"]}
+            for number in result["cited"]]

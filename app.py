@@ -19,7 +19,7 @@ from modules.ai_summarizer import summarize
 from modules.embedding_manager import load_model
 from modules.llm_client import GeminiClient, LLMError
 from modules.pdf_processor import PDFError, extract_pdf
-from modules.rag_pipeline import ask
+from modules.rag_pipeline import ask, cited_sources
 from modules.text_chunker import chunk_paper
 from modules.vector_store import VectorStore
 from database.db_manager import Database, DatabaseError
@@ -241,7 +241,7 @@ def show_search(project_id: int | None) -> None:
             with st.spinner("Searching and writing the answer..."):
                 result = ask(llm, store, get_model(), question,
                              config.TOP_K, chosen or list(papers))
-            db.add_chat(project_id, question, result["answer"])
+            db.add_chat(project_id, question, result["answer"], cited_sources(result))
             history.insert(0, {"project_id": project_id, "question": question, **result})
         except (LLMError, DatabaseError) as error:
             st.error(str(error))
@@ -266,6 +266,10 @@ def show_search(project_id: int | None) -> None:
         with st.expander(f"Saved question history ({len(saved)})"):
             for row in saved:
                 st.markdown(f"**Q: {row['question']}**  \n{row['answer']}")
+                if row["sources"]:
+                    st.caption("Sources: " + "; ".join(
+                        f"[{s['number']}] {s['file_name']}, page {s['page_number']}"
+                        for s in row["sources"]))
                 st.divider()
 
 def show_paper_summary(project_id: int) -> None:

@@ -1,5 +1,6 @@
 """All SQLite work happens here. The rest of the app never writes SQL."""
 import sqlite3
+import json
 from contextlib import closing
 from pathlib import Path
 
@@ -22,14 +23,21 @@ class Database:
                     "INSERT OR IGNORE INTO users (user_id, name) VALUES (?, ?)",
                     (LOCAL_USER_ID, "Local user"),
                 )
+                self._upgrade(connection)
         except sqlite3.Error as error:
             raise DatabaseError(f"Could not set up the database: {error}") from error
-
+    @staticmethod
+    def _upgrade(connection: sqlite3.Connection) -> None:
+        """Adds columns that older database files do not have yet (keeps the data)."""
+        columns = [row[1] for row in connection.execute("PRAGMA table_info(chat_history)")]
+        if "sources" not in columns:
+            connection.execute("ALTER TABLE chat_history ADD COLUMN sources TEXT NOT NULL DEFAULT '[]'")
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
+    
 
     def _run(self, sql: str, params: tuple = (), fetch: bool = False):
         try:
@@ -101,20 +109,28 @@ class Database:
             "WHERE p.project_id = ? AND r.user_id = ? ORDER BY p.upload_date DESC",
             (project_id, LOCAL_USER_ID), fetch=True)
 
-    def add_chat(self, project_id: int, question: str, answer: str) -> None:
+    def add_chat(self, project_id: int, question: str, answer: str,
+                 sources: list[dict] | None = None) -> None:
+        """sources: [{"number": 2, "file_name": "a.pdf", "page_number": 7}, ...]"""
         if self.get_project(project_id) is None:
             raise DatabaseError("That project does not exist.")
         self._run(
-            "INSERT INTO chat_history (project_id, question, answer) VALUES (?, ?, ?)",
-            (project_id, question.strip(), answer))
+            "INSERT INTO chat_history (project_id, question, answer, sources) VALUES (?, ?, ?, ?)",
+            (project_id, question.strip(), answer, json.dumps(sources or [])))
 
     def list_chat(self, project_id: int, limit: int = 20) -> list[dict]:
-        return self._run(
-            "SELECT c.question, c.answer, c.created_at FROM chat_history c "
+        rows = self._run(
+            "SELECT c.question, c.answer, c.sources, c.created_at FROM chat_history c "
             "JOIN research_projects r ON r.project_id = c.project_id "
             "WHERE c.project_id = ? AND r.user_id = ? "
             "ORDER BY c.chat_id DESC LIMIT ?",
             (project_id, LOCAL_USER_ID, limit), fetch=True)
+        for row in rows:
+            try:
+                row["sources"] = json.loads(row["sources"])
+            except (TypeError, ValueError):
+                row["sources"] = []
+        return rows
     def save_summary(self, paper_id: str, text: str, was_shortened: bool,
                      model_name: str) -> None:
         self._run(
