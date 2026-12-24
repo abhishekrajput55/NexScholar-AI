@@ -469,14 +469,14 @@ def show_analytics(project_id: int) -> None:
             summary_texts[row["paper_id"]] = saved["summary_text"]
     report_bytes = build_report(project, paper_rows, summary_texts,
                                 get_db().list_analyses(project_id),
-                                get_db().list_reviews(project_id))
+                                get_db().list_reviews(project_id), chats=list(reversed(get_db().list_chat(project_id, limit=500))))
     st.download_button(
         "Download project report (Word)", data=report_bytes,
         file_name="project_report.docx",
         mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         key=f"report_{project_id}")
     st.caption("Includes papers, saved summaries, comparisons, gap analyses, "
-               "literature reviews and references.")
+               "literature reviews, saved questions with their sources and references.")
 def main() -> None:
     st.set_page_config(page_title=config.APP_NAME, page_icon="📚", layout="wide")
     st.sidebar.title(f"📚 {config.APP_NAME}")

@@ -84,10 +84,19 @@ def add_markdown(document, text: str, shift: int = 0) -> None:
     flush()
 
 
+def sources_line(sources: list[dict]) -> str:
+    if not sources:
+        return "Sources: none saved for this answer."
+    return "Sources: " + "; ".join(
+        f"[{s['number']}] {s['file_name']}, page {s['page_number']}" for s in sources)
+
+
 def build_report(project: dict, papers: list[dict], summaries: dict[str, str],
-                 analyses: list[dict], reviews: list[dict]) -> bytes:
+                 analyses: list[dict], reviews: list[dict],
+                 chats: list[dict] | None = None) -> bytes:
     """papers: rows with file_name, page_count, processing_status, paper_id.
-    summaries maps paper_id -> summary text."""
+    summaries maps paper_id -> summary text.
+    chats: saved questions, oldest first, rows with question, answer, sources, created_at."""
     document = Document()
     document.styles["Normal"].font.name = "Calibri"
     document.styles["Normal"].font.size = Pt(11)
@@ -137,7 +146,21 @@ def build_report(project: dict, papers: list[dict], summaries: dict[str, str],
         document.add_heading(f"{review['review_title']} ({review['created_at']} UTC)", level=2)
         add_markdown(document, review["review_content"], shift=1)
 
-    document.add_heading("6. References", level=1)
+    document.add_heading("6. Questions and answers", level=1)
+    if not chats:
+        document.add_paragraph("No questions saved yet.")
+    for item in chats or []:
+        question = document.add_paragraph()
+        question.paragraph_format.space_before = Pt(8)
+        question.add_run(f"Q: {item['question']}").bold = True
+        add_markdown(document, item["answer"])
+        document.add_paragraph().add_run(sources_line(item.get("sources", []))).italic = True
+    if chats:
+        document.add_paragraph(
+            "Answers are AI-generated from the cited passages. Check each one against the page.",
+        ).runs[0].italic = True
+
+    document.add_heading("7. References", level=1)
     for number, paper in enumerate(papers, start=1):
         document.add_paragraph(f"{number}. {paper['file_name']} ({paper['page_count']} pages)")
     document.add_paragraph(
