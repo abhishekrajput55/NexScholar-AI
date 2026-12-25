@@ -2,6 +2,7 @@
 import streamlit as st
 # cd "C:\Users\ABHISHEK SINGH\Downloads\NexScholar-AI\NexScholar-AI"
 # .\.venv\Scripts\python.exe -m streamlit run app.py
+from modules.paper_info import reference_text, suggest_details
 from modules.report_export import build_report
 import pandas as pd
 from modules.analytics import (chunk_counts, totals, papers_chart,
@@ -218,6 +219,54 @@ def show_upload(project_id: int | None) -> None:
         with st.expander(chunk["chunk_id"]):
             st.text(chunk["text"])
 
+def show_paper_details(project_id: int | None) -> None:
+    """Title, authors and year of each paper. The AI only suggests; the person checks and saves."""
+    if project_id is None:
+        return
+    db = get_db()
+    papers = db.list_papers(project_id)
+    if not papers:
+        return
+    st.subheader("Paper details")
+    st.caption("Used in the reference lists of your Word files. The AI reads only the first page "
+               "and can be wrong, so check every field before you save.")
+    for paper in papers:
+        pid = paper["paper_id"]
+        keys = {name: f"{name}_{pid}" for name in ("title", "authors", "year")}
+        st.session_state.setdefault(keys["title"], paper["paper_title"] or "")
+        st.session_state.setdefault(keys["authors"], paper["authors"] or "")
+        st.session_state.setdefault(keys["year"], str(paper["publication_year"] or ""))
+        mark = " (saved)" if paper["paper_title"] else ""
+        with st.expander(f"{paper['file_name']}{mark}"):
+            if st.button("Suggest with AI", key=f"suggest_{pid}"):
+                try:
+                    llm = GeminiClient(config.GEMINI_API_KEY, config.GEMINI_MODEL)
+                    with st.spinner("Reading the first page..."):
+                        found = suggest_details(llm, get_store(), pid)
+                    if not (found["title"] or found["authors"] or found["year"]):
+                        st.warning("The AI found nothing it could be sure of. Type the details yourself.")
+                    else:
+                        st.session_state[keys["title"]] = found["title"]
+                        st.session_state[keys["authors"]] = found["authors"]
+                        st.session_state[keys["year"]] = str(found["year"] or "")
+                except LLMError as error:
+                    st.error(str(error))
+            st.text_input("Title", key=keys["title"])
+            st.text_input("Authors", key=keys["authors"])
+            st.text_input("Year", key=keys["year"])
+            if st.button("Save details", key=f"save_{pid}"):
+                year_text = st.session_state[keys["year"]].strip()
+                try:
+                    year = int(year_text) if year_text else None
+                except ValueError:
+                    st.error("The year must be a number, for example 2017.")
+                    continue
+                try:
+                    db.save_paper_details(pid, st.session_state[keys["title"]],
+                                          st.session_state[keys["authors"]], year)
+                    st.success("Saved.")
+                except DatabaseError as error:
+                    st.error(str(error))
 
 def show_search(project_id: int | None) -> None:
     st.subheader("AI Research Chat")
@@ -423,7 +472,10 @@ def show_literature_review(project_id: int) -> None:
             cited = papers_cited(review["review_content"], papers)
             file_bytes = review_to_docx(review["review_title"], project["project_title"],
                                         review["created_at"], review["review_content"],
-                                        cited, page_counts)
+                                        cited, page_counts,
+                                        reference_texts={p["file_name"]: reference_text(p)
+                                                         for p in get_db().list_papers(project_id)
+                                                         if p["paper_title"]})
             safe_name = re.sub(r"[^A-Za-z0-9]+", "_", review["review_title"]).strip("_") or "review"
             st.download_button(
                 "Download as Word", data=file_bytes, file_name=f"{safe_name}.docx",
@@ -494,6 +546,7 @@ def main() -> None:
     elif page == "Upload Papers":
         show_upload(project_id)
         show_paper_summary(project_id)
+        show_paper_details(project_id)
     elif page == "AI Research Chat":
         show_search(project_id)
     elif page == "Paper Summarizer":

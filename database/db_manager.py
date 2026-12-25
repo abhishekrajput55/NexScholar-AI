@@ -1,6 +1,6 @@
 """All SQLite work happens here. The rest of the app never writes SQL."""
-import sqlite3
 import json
+import sqlite3
 from contextlib import closing
 from pathlib import Path
 
@@ -26,22 +26,23 @@ class Database:
                 self._upgrade(connection)
         except sqlite3.Error as error:
             raise DatabaseError(f"Could not set up the database: {error}") from error
+
     @staticmethod
     def _upgrade(connection: sqlite3.Connection) -> None:
         """Adds columns that older database files do not have yet (keeps the data)."""
         columns = [row[1] for row in connection.execute("PRAGMA table_info(chat_history)")]
         if "sources" not in columns:
             connection.execute("ALTER TABLE chat_history ADD COLUMN sources TEXT NOT NULL DEFAULT '[]'")
+
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
-    
 
     def _run(self, sql: str, params: tuple = (), fetch: bool = False):
         try:
-            with closing(self._connect()) as connection, connection:   # commit or roll back, then closeon error
+            with closing(self._connect()) as connection, connection:   # commit or roll back, then close
                 cursor = connection.execute(sql, params)
                 return [dict(row) for row in cursor.fetchall()] if fetch else cursor
         except sqlite3.IntegrityError as error:
@@ -104,10 +105,21 @@ class Database:
     def list_papers(self, project_id: int) -> list[dict]:
         return self._run(
             "SELECT p.paper_id, p.file_name, p.page_count, p.processing_status, "
-            "p.upload_date FROM research_papers p "
+            "p.upload_date, p.paper_title, p.authors, p.publication_year FROM research_papers p "
             "JOIN research_projects r ON r.project_id = p.project_id "
             "WHERE p.project_id = ? AND r.user_id = ? ORDER BY p.upload_date DESC",
             (project_id, LOCAL_USER_ID), fetch=True)
+
+    def save_paper_details(self, paper_id: str, title: str, authors: str, year: int | None) -> None:
+        if year is not None and not 1900 <= year <= 2100:
+            raise DatabaseError("The year must be between 1900 and 2100.")
+        cursor = self._run(
+            "UPDATE research_papers SET paper_title = ?, authors = ?, publication_year = ? "
+            "WHERE paper_id = ? AND project_id IN "
+            "(SELECT project_id FROM research_projects WHERE user_id = ?)",
+            (title.strip()[:300], authors.strip()[:500], year, paper_id, LOCAL_USER_ID))
+        if cursor.rowcount == 0:
+            raise DatabaseError("That paper does not exist.")
 
     def add_chat(self, project_id: int, question: str, answer: str,
                  sources: list[dict] | None = None) -> None:
@@ -131,6 +143,7 @@ class Database:
             except (TypeError, ValueError):
                 row["sources"] = []
         return rows
+
     def save_summary(self, paper_id: str, text: str, was_shortened: bool,
                      model_name: str) -> None:
         self._run(
@@ -148,6 +161,7 @@ class Database:
             "WHERE s.paper_id = ? AND r.user_id = ?",
             (paper_id, LOCAL_USER_ID), fetch=True)
         return rows[0] if rows else None
+
     def save_review(self, project_id: int, title: str, content: str) -> int:
         if self.get_project(project_id) is None:
             raise DatabaseError("That project does not exist.")
@@ -170,6 +184,7 @@ class Database:
             "DELETE FROM literature_reviews WHERE review_id = ? AND project_id = ?",
             (review_id, project_id))
         return cursor.rowcount > 0
+
     def project_stats(self) -> list[dict]:
         """One row per project with simple counts, for the analytics pages."""
         return self._run(
@@ -195,6 +210,7 @@ class Database:
             params += (project_id,)
         sql += "GROUP BY DATE(c.created_at) ORDER BY day"
         return self._run(sql, params, fetch=True)
+
     def save_analysis(self, project_id: int, kind: str, paper_names: list[str],
                       content: str, model_name: str) -> int:
         if self.get_project(project_id) is None:

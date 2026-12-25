@@ -3,8 +3,8 @@ import re
 from io import BytesIO
 
 from docx import Document
-from docx.shared import Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Pt
 
 TOKEN = re.compile(r"\*\*(.+?)\*\*|\$(.+?)\$|`([^`]+)`")
 SCRIPT = re.compile(r"_\{(.+?)\}|\^\{(.+?)\}")
@@ -54,8 +54,10 @@ def add_text(paragraph, text: str) -> None:
 
 def review_to_docx(title: str, project_name: str, created_at: str,
                    review_text: str, cited_files: list[str],
-                   page_counts: dict[str, int] | None = None) -> bytes:
+                   page_counts: dict[str, int] | None = None,
+                   reference_texts: dict[str, str] | None = None) -> bytes:
     page_counts = page_counts or {}
+    reference_texts = reference_texts or {}
     document = Document()
     document.styles["Normal"].font.name = "Calibri"
     document.styles["Normal"].font.size = Pt(11)
@@ -89,10 +91,15 @@ def review_to_docx(title: str, project_name: str, created_at: str,
         for name in cited_files:
             pages = page_counts.get(name)
             suffix = f" ({pages} pages)" if pages else ""
-            document.add_paragraph(f"{name}{suffix}", style="List Number")
-        document.add_paragraph(
-            "Note: only the file names are listed. Add the authors, year, title and "
-            "venue of each paper before submitting.").runs[0].italic = True
+            document.add_paragraph(reference_texts.get(name) or f"{name}{suffix}", style="List Number")
+        if any(name not in reference_texts for name in cited_files):
+            document.add_paragraph(
+                "Note: papers without saved details are listed by file name only. Add the "
+                "authors, year, title and venue before submitting.").runs[0].italic = True
+        else:
+            document.add_paragraph(
+                "Note: titles, authors and years were entered or confirmed by the user. "
+                "The venue is not included.").runs[0].italic = True
     else:
         document.add_paragraph("No paper names were found in the review text.")
 

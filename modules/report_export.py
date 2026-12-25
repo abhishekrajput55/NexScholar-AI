@@ -8,6 +8,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Cm, Pt
 
 from modules.docx_export import add_text
+from modules.paper_info import reference_text
 
 HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 BULLET = re.compile(r"^(\s*)[-*]\s+(.*)$")
@@ -162,10 +163,15 @@ def build_report(project: dict, papers: list[dict], summaries: dict[str, str],
 
     document.add_heading("7. References", level=1)
     for number, paper in enumerate(papers, start=1):
-        document.add_paragraph(f"{number}. {paper['file_name']} ({paper['page_count']} pages)")
-    document.add_paragraph(
-        "Note: only the file names are listed. Add the authors, year, title and venue "
-        "of each paper before submitting.").runs[0].italic = True
+        document.add_paragraph(f"{number}. {reference_text(paper)}")
+    if any(not p.get("paper_title") for p in papers):
+        document.add_paragraph(
+            "Note: papers without saved details are listed by file name only. Add the "
+            "authors, year, title and venue before submitting.").runs[0].italic = True
+    elif papers:
+        document.add_paragraph(
+            "Note: titles, authors and years were entered or confirmed by the user. "
+            "The venue is not included.").runs[0].italic = True
 
     buffer = BytesIO()
     document.save(buffer)
