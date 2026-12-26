@@ -1,5 +1,7 @@
 """NexScholar AI: Streamlit screens. Logic lives in modules/ and database/."""
 import streamlit as st
+from modules.access import require_password
+
 # cd "C:\Users\ABHISHEK SINGH\Downloads\NexScholar-AI\NexScholar-AI"
 # .\.venv\Scripts\python.exe -m streamlit run app.py
 from modules.paper_info import reference_text, suggest_details
@@ -532,6 +534,8 @@ def show_analytics(project_id: int) -> None:
                "literature reviews, saved questions with their sources and references.")
 def main() -> None:
     st.set_page_config(page_title=config.APP_NAME, page_icon="📚", layout="wide")
+    if not require_password(config.APP_PASSWORD):
+        st.stop()
     st.sidebar.title(f"📚 {config.APP_NAME}")
     page = st.sidebar.radio("Navigate", PAGES)
     project_id = pick_project()

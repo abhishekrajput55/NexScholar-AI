@@ -5,3 +5,4 @@ data/
 exports/
 security_test_files/
 backups/
+.streamlit/secrets.toml
